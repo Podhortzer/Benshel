@@ -1,6 +1,6 @@
 // Offline support. Pages are fetched fresh when online (so updates arrive at once)
 // and served from the cache when offline. Bump VERSION after changing files.
-const VERSION = 'biato-v1';
+const VERSION = 'biato-v2';
 const CORE = ['./', 'index.html', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

@@ -274,6 +274,7 @@ canvas{width:100%;height:220px;background:var(--panel2);border-radius:12px;displ
     <details class="card">
       <summary>הגדרות</summary>
       <div class="inner">
+        <div class="row"><span class="lbl">בחירה מהירה</span><div class="chips"><button class="chip" data-scp="basic">מז'ור ומינורים</button><button class="chip" data-scp="modes">7 המודוסים היווניים</button><button class="chip" data-scp="all">הכול</button></div></div>
         <div class="row"><span class="lbl">סולמות</span><div class="chips" id="sc-set"></div></div>
         <div class="row"><span class="lbl">כיוון</span>
           <select id="sc-dir"><option value="up">עולה</option><option value="down">יורד</option><option value="updown">עולה ויורד</option></select>
@@ -580,7 +581,20 @@ function record(mode,key,ok){const s=ST[mode][key]||(ST[mode][key]={c:0,t:0});s.
 
 /* ---------- audio ---------- */
 let ctx,master,wave;
+/* iPhone: web audio is muted by the silent switch unless the page's audio session is "playback".
+   Newer iOS has navigator.audioSession; older iOS needs a silent <audio> element started from a tap. */
+let iosUnlocked=false;
+function iosAudioUnlock(){
+  if(iosUnlocked)return;iosUnlocked=true;
+  try{if(navigator.audioSession&&navigator.audioSession.type!=='play-and-record')navigator.audioSession.type='playback'}catch(e){}
+  try{const a=document.createElement('audio');a.setAttribute('playsinline','');a.setAttribute('x-webkit-airplay','deny');
+    a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';a.loop=true;a.volume=0.01;
+    const pr=a.play();if(pr&&pr.catch)pr.catch(()=>{iosUnlocked=false})}catch(e){iosUnlocked=false}
+}
+['touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,()=>{iosAudioUnlock();if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})},{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})});
 function audio(){
+  iosAudioUnlock();
   if(!ctx){
     ctx=new (window.AudioContext||window.webkitAudioContext)();
     const comp=ctx.createDynamicsCompressor();
@@ -589,7 +603,7 @@ function audio(){
     const amps=[0,1,.55,.32,.22,.14,.1,.07,.05,.035,.025,.018,.012,.008,.005,.003];
     wave=ctx.createPeriodicWave(new Float32Array(amps.length),new Float32Array(amps));
   }
-  if(ctx.state==='suspended')ctx.resume();
+  if(ctx.state!=='running')ctx.resume().catch(()=>{});
   return ctx;
 }
 function tone(m,t,dur,opt={}){
@@ -849,6 +863,11 @@ const SC=[
  {k:'blu',n:'בלוז',o:[0,3,5,6,7,10]},{k:'whl',n:'טון שלם',o:[0,2,4,6,8,10]}];
 const sc={q:null,answered:false};
 chips($('#sc-set'),SC,S.sc.set,scButtons);
+const SC_PRESETS={basic:['maj','nmin','hmin','mmin'],modes:['maj','dor','phr','lyd','mix','nmin','loc'],all:SC.map(x=>x.k)};
+document.querySelectorAll('[data-scp]').forEach(b=>b.onclick=()=>{
+  S.sc.set.splice(0,S.sc.set.length,...SC_PRESETS[b.dataset.scp]);persist();
+  chips($('#sc-set'),SC,S.sc.set,scButtons);scButtons();sc.q=null;$('#sc-go').textContent='התחל';
+  $('#sc-prompt').textContent='לחצו "התחל" ונחשו איזה סולם נוגן';$('#sc-fb').textContent='';});
 ['dir','tempo'].forEach(k=>{const el=$('#sc-'+k);el.value=S.sc[k];el.onchange=e=>{S.sc[k]=e.target.value;persist()}});
 function scButtons(){
   const el=$('#sc-ans');el.innerHTML='';
@@ -1394,6 +1413,7 @@ const HOLD_NEED=0.5,TIMEOUT=12;
 
 async function getMic(){
   if(sg.an)return true;
+  try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
   try{
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nomedia');
     sg.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
